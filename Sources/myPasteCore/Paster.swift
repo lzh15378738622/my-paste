@@ -23,25 +23,49 @@ public enum Paster {
         }
     }
 
-    /// 把条目内容写入系统剪贴板。
+    /// 把条目内容写入系统剪贴板(带读回校验与一次重试)。
     public static func write(_ item: ClipItem, store: HistoryStore) {
         let pb = NSPasteboard.general
-        pb.clearContents()
-        switch item.kind {
-        case .text, .url:
-            pb.setString(item.text ?? "", forType: .string)
-        case .files:
-            let urls = (item.filePaths ?? []).map { URL(fileURLWithPath: $0) as NSURL }
-            if !urls.isEmpty {
-                pb.writeObjects(urls)
-            }
-        case .image:
-            if let rel = item.attachmentPath {
-                let url = store.url(forAttachment: rel)
-                if let image = NSImage(contentsOf: url) {
-                    pb.writeObjects([image])
+        for attempt in 1...2 {
+            pb.clearContents()
+            switch item.kind {
+            case .text, .url:
+                pb.setString(item.text ?? "", forType: .string)
+            case .files:
+                let urls = (item.filePaths ?? []).map { URL(fileURLWithPath: $0) as NSURL }
+                if !urls.isEmpty {
+                    pb.writeObjects(urls)
+                }
+            case .image:
+                if let rel = item.attachmentPath {
+                    let url = store.url(forAttachment: rel)
+                    if let image = NSImage(contentsOf: url) {
+                        pb.writeObjects([image])
+                    }
                 }
             }
+            if writeVerified(item, on: pb) {
+                NSLog("myPaste pasteboard write ok (attempt \(attempt), kind=\(item.kind.rawValue))")
+                return
+            }
+            NSLog("myPaste pasteboard write 校验失败 (attempt \(attempt), kind=\(item.kind.rawValue))")
+        }
+    }
+
+    private static func writeVerified(_ item: ClipItem, on pb: NSPasteboard) -> Bool {
+        guard let types = pb.pasteboardItems?.first?.types, !types.isEmpty else {
+            return false
+        }
+        switch item.kind {
+        case .text, .url:
+            return pb.string(forType: .string) == item.text
+        case .files:
+            let urls = (item.filePaths ?? []).map { URL(fileURLWithPath: $0) as NSURL }
+            let read = (pb.readObjects(forClasses: [NSURL.self],
+                                       options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+            return !urls.isEmpty && read.map(\.path) == urls.map(\.path)
+        case .image:
+            return types.contains(.png) || types.contains(.tiff)
         }
     }
 

@@ -24,6 +24,10 @@ struct RowClickHandler: NSViewRepresentable {
         var onSelect: (() -> Void)?
         var onPaste: (() -> Void)?
 
+        /// 关键:面板开了 isMovableByWindowBackground,NSView 默认允许"点背景拖窗口",
+        /// 点击会被拖拽机制吞掉、mouseDown 永远不进来。必须显式拒绝。
+        override var mouseDownCanMoveWindow: Bool { false }
+
         override func mouseUp(with event: NSEvent) {
             if event.clickCount >= 2 {
                 onPaste?()

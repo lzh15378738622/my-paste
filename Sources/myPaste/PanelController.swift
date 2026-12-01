@@ -46,10 +46,13 @@ final class PanelController: NSObject {
             self?.hide()
         }
 
-        // 记录最近使用的外部 App,作为粘贴目标
-        appObserver = NotificationCenter.default.addObserver(
+        // 记录最近使用的外部 App,作为粘贴目标。
+        // 注意:workspace 通知必须监听 NSWorkspace.shared.notificationCenter,
+        // 注册在默认 NotificationCenter 上永远收不到(此前粘贴目标因此一直是 nil)。
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        appObserver = wsCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
-            object: NSWorkspace.shared,
+            object: nil,
             queue: .main
         ) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
@@ -61,7 +64,7 @@ final class PanelController: NSObject {
 
     deinit {
         if let appObserver {
-            NotificationCenter.default.removeObserver(appObserver)
+            NSWorkspace.shared.notificationCenter.removeObserver(appObserver)
         }
     }
 
@@ -73,6 +76,12 @@ final class PanelController: NSObject {
 
     func show() {
         guard !panel.isVisible else { return }
+        // 唤出面板时快照当前前台 App 作为粘贴目标(热键场景 = 用户所在的 App)。
+        // 仅靠激活通知不够:目标 App 在 myPaste 启动前就是前台时不会有激活事件。
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            lastForeignApp = front
+        }
         viewModel.prepare()
         positionPanel()
         panel.makeKeyAndOrderFront(nil)
@@ -107,6 +116,7 @@ final class PanelController: NSObject {
 
     func paste(_ item: ClipItem) {
         guard let id = item.id else { return }
+        NSLog("myPaste paste: id=\(id) kind=\(item.kind.rawValue) pinned=\(item.pinned)")
         store.bump(id)
         Paster.write(item, store: store)
         monitor.noteSelfWrite()
@@ -114,21 +124,47 @@ final class PanelController: NSObject {
         let target = lastForeignApp
         panel.orderOut(nil)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            if let target, !target.isTerminated {
-                if #available(macOS 14.0, *) {
-                    target.activate()
-                } else {
-                    target.activate(options: [.activateIgnoringOtherApps])
-                }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.activateTargetAndPaste(target)
+        }
+    }
+
+    /// 激活目标 App,等它真正成为前台后再发 ⌘V。
+    /// 固定延迟在目标 App 启动/切换慢时会丢按键,这里轮询等待(最多 2 秒)。
+    private func activateTargetAndPaste(_ target: NSRunningApplication?) {
+        guard let target, !target.isTerminated else {
+            NSLog("myPaste paste: 无目标 App,直接发送 ⌘V")
+            sendVIfTrusted()
+            return
+        }
+        if #available(macOS 14.0, *) {
+            target.activate()
+        } else {
+            target.activate(options: [.activateIgnoringOtherApps])
+        }
+        let targetPID = target.processIdentifier
+        var waited: TimeInterval = 0
+        Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let isFront = frontPID == targetPID
+            if isFront || waited >= 2.0 {
+                timer.invalidate()
+                NSLog("myPaste paste: 目标就绪 front=\(frontPID.map(String.init) ?? "nil") waited=\(String(format: "%.2f", waited))")
+                self.sendVIfTrusted()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                if Paster.isAccessibilityTrusted {
-                    Paster.sendCommandV()
-                } else {
-                    self.showAccessibilityAlert()
-                }
-            }
+            waited += 0.05
+        }
+    }
+
+    private func sendVIfTrusted() {
+        if Paster.isAccessibilityTrusted {
+            Paster.sendCommandV()
+            NSLog("myPaste paste: ⌘V 已发送")
+        } else {
+            NSLog("myPaste paste: 辅助功能未授权,仅写入剪贴板")
+            showAccessibilityAlert()
         }
     }
 
