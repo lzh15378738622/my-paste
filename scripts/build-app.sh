@@ -48,8 +48,31 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-echo "==> ad-hoc 签名"
-codesign --force --sign - "$APP"
+CERT_NAME="myPaste-signer"
+KC_PATH="$HOME/Library/Keychains/${CERT_NAME}.keychain-db"
+SIGNED=0
+if bash "$(dirname "$0")/ensure-signing-cert.sh"; then
+    echo "==> 用固定证书 ${CERT_NAME} 签名"
+    if codesign --force --sign "${CERT_NAME}" --keychain "$KC_PATH" --timestamp=none "$APP" 2>/dev/null; then
+        SIGNED=1
+    fi
+fi
+
+if [ "$SIGNED" = "1" ]; then
+    echo "==> 已用固定证书签名:重建 .app 不会导致辅助功能授权失效"
+else
+    echo "==> 回退 ad-hoc 签名"
+    codesign --force --sign - "$APP"
+    cat <<'WARN'
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!  警告:本次为 ad-hoc 签名,代码指纹每次构建都会变化。        !!
+!!  若之前授权过辅助功能,重建后授权会失效,需重新勾选:       !!
+!!  系统设置 → 隐私与安全性 → 辅助功能 → 删除并重新勾选 myPaste !!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+WARN
+fi
 
 echo "==> 完成: $PWD/$APP"
 echo "    把它拖到 /Applications(或任意固定位置)后打开即可。"

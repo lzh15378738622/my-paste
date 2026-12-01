@@ -42,6 +42,38 @@ struct SearchFieldView: NSViewRepresentable {
             guard let field = obj.object as? NSTextField else { return }
             vm?.query = field.stringValue
         }
+
+        /// 关键:NSTextField 的键盘事件实际由窗口共享的 field editor(NSTextView)处理,
+        /// keyDown 不会经过 PanelSearchField,必须在这里接管命令选择器:
+        /// ←→ 移动高亮(横向条带),↑↓ 翻页,回车粘贴,Esc 关闭 —— 打字仍正常进入搜索框。
+        func control(
+            _ control: NSControl,
+            textView: NSTextView,
+            doCommandBy commandSelector: Selector
+        ) -> Bool {
+            switch commandSelector {
+            case #selector(NSResponder.moveLeft(_:)):
+                vm?.move(-1)
+                return true
+            case #selector(NSResponder.moveRight(_:)):
+                vm?.move(1)
+                return true
+            case #selector(NSResponder.moveUp(_:)):
+                vm?.move(-5)
+                return true
+            case #selector(NSResponder.moveDown(_:)):
+                vm?.move(5)
+                return true
+            case #selector(NSResponder.insertNewline(_:)):
+                vm?.pasteSelected()
+                return true
+            case #selector(NSResponder.cancelOperation(_:)), Selector("cancel:"):
+                vm?.onHide?()
+                return true
+            default:
+                return false
+            }
+        }
     }
 }
 

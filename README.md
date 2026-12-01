@@ -11,7 +11,8 @@
   - 图片(存为文件,列表显示缩略图)
   - 文件路径(记录路径列表)
 - 全局快捷键 **⌘⇧V** 唤出历史面板(可自定义;Carbon 实现,无需辅助功能权限)
-- 面板内:模糊搜索(标题/内容)、↑↓ 选择、↩ 粘贴到前台 App、Esc 关闭
+- 面板为 Paste 式底部横向条带:上方搜索框,下方左右滚动的卡片条目
+- 面板内:**←→ 移动高亮**(↑↓ 翻页)、打字即搜索、↩ 粘贴到前台 App、双击条目粘贴、Esc 关闭
 - 右键菜单:粘贴 / 置顶(置顶不参与上限清理)/ 删除
 - 历史上限默认 500 条,超出自动清理最旧的未置顶记录(图片文件一并删除),可在设置中调整
 - 开机自启(SMAppService)
@@ -26,12 +27,24 @@
 # 跑测试(存储层:增删查、搜索、去重、置顶、上限清理、持久化)
 swift run myPasteTestRunner
 
-# 产出 .app(SPM 编译 + 组装 bundle + ad-hoc 签名)
+# 产出 .app(SPM 编译 + 组装 bundle + 固定证书签名)
 ./scripts/build-app.sh            # 默认 release
 ./scripts/build-app.sh debug      # 调试版
 ```
 
 产物在 `build/myPaste.app`。**自己拖到 /Applications(或任意固定位置)后打开** —— 脚本不会碰 /Applications。
+
+### 固定证书签名(重要)
+
+构建脚本会用名为 **myPaste-signer** 的自签名代码签名证书签名,证书存放在专用钥匙串
+`~/Library/Keychains/myPaste-signer.keychain-db`(首次构建自动创建,密码保存在
+`~/.mypaste-signer-keychain-pass`,仅用于解锁这个钥匙串)。
+
+这样做的目的:**代码指纹(Designated Requirement)锚定在证书而不是每次都变的 cdhash 上,
+重建 .app 后辅助功能授权不会失效**。可用 `codesign -d -r- build/myPaste.app` 验证,
+应显示 `certificate leaf = H"…"` 而非 `cdhash`。
+
+若证书创建失败,脚本会回退 ad-hoc 签名并打印醒目警告(ad-hoc 签名重建后需重新勾选辅助功能权限)。
 
 ## 安装与权限
 
@@ -41,6 +54,8 @@ swift run myPasteTestRunner
    - 首次按回车粘贴时,若未授权会弹窗引导;
    - 也可在菜单栏 → 设置… → 辅助功能权限 中点"打开系统设置";
    - 路径:系统设置 → 隐私与安全性 → 辅助功能 → 勾选 myPaste,然后重新打开 myPaste。
+   - 用固定证书签名后,授权跨重建稳定,**正常情况只需授权一次**(从 ad-hoc 版本升级到
+     固定证书签名的第一次仍需重新勾选一次);
    - 未授权时功能不完全丢失:选中条目回车后内容仍在剪贴板,手动 ⌘V 即可。
 4. 开机自启:设置… → 登录时自动启动(需以 .app 方式运行;从 build 目录直接双击也行,但移动位置后需重新勾选)。
 
@@ -70,12 +85,16 @@ Sources/myPasteCore/        核心逻辑(可独立测试)
 Sources/myPaste/            App 层(AppKit 生命周期 + SwiftUI 视图)
   main.swift                accessory 模式启动
   AppDelegate.swift         菜单栏图标与菜单
-  PanelController.swift     历史面板 NSPanel、粘贴流程
+  PanelController.swift     历史面板 NSPanel(底部条带定位)、粘贴流程
   PanelViewModel.swift      搜索/选中/键盘导航
-  Views/                    HistoryPanelView / SearchFieldView / SettingsView / HotkeyRecorder
+  Views/HistoryPanelView    底部横向卡片条带
+  Views/SearchFieldView     搜索框 + field editor 命令路由(←→/回车/Esc)
+  Views/RowClickHandler     AppKit 单击选中/双击粘贴
+  Views/SettingsView 等     设置页
 Sources/myPasteTestRunner/  自包含测试运行器(见下)
 Tests/myPasteTests/         Swift Testing 版测试(装完整工具链后 swift test 可跑)
 scripts/build-app.sh        构建脚本
+scripts/ensure-signing-cert.sh  固定签名证书(专用钥匙串)自动创建/解锁
 ```
 
 ## 关于测试的说明

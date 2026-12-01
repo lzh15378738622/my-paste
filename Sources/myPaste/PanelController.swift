@@ -21,8 +21,8 @@ final class PanelController: NSObject {
         viewModel = PanelViewModel(store: store)
 
         panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 580),
-            styleMask: [.titled, .resizable, .nonactivatingPanel],
+            contentRect: NSRect(x: 0, y: 0, width: 720, height: 208),
+            styleMask: [.titled, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
@@ -32,7 +32,6 @@ final class PanelController: NSObject {
         panel.level = .floating
         panel.hidesOnDeactivate = true
         panel.isMovableByWindowBackground = true
-        panel.contentMinSize = NSSize(width: 400, height: 320)
         panel.standardWindowButton(.closeButton)?.isHidden = true
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
@@ -74,8 +73,8 @@ final class PanelController: NSObject {
 
     func show() {
         guard !panel.isVisible else { return }
-        positionPanel()
         viewModel.prepare()
+        positionPanel()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         if let field = viewModel.field {
@@ -87,13 +86,21 @@ final class PanelController: NSObject {
         panel.orderOut(nil)
     }
 
+    /// Paste 式底部条带:屏幕底部居中,宽度随条目数自适应(有上限)。
     private func positionPanel() {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
-        let size = panel.frame.size
-        let x = visible.midX - size.width / 2
-        let y = visible.maxY - size.height - 12
-        panel.setFrameOrigin(NSPoint(x: x, y: y))
+
+        let card = HistoryPanelView.cardWidth + HistoryPanelView.cardSpacing
+        let count = CGFloat(viewModel.items.count)
+        var width = count * card + HistoryPanelView.cardSpacing + 2 * 8
+        if viewModel.items.isEmpty { width = 360 }
+        width = max(360, min(width, visible.width * 0.9))
+
+        let height = panel.frame.height
+        let x = visible.midX - width / 2
+        let y = visible.minY + 14
+        panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
     }
 
     // MARK: - 粘贴流程

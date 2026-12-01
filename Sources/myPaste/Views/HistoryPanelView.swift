@@ -1,8 +1,12 @@
 import SwiftUI
 import myPasteCore
 
+/// Paste 风格历史面板:上方搜索框,下方横向条带(左右滚动,卡片式条目)。
 struct HistoryPanelView: View {
     @ObservedObject var vm: PanelViewModel
+
+    static let cardWidth: CGFloat = 132
+    static let cardSpacing: CGFloat = 8
 
     private static let timeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -13,24 +17,26 @@ struct HistoryPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             SearchFieldView(vm: vm)
-                .padding(10)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
 
             Divider()
 
             if vm.items.isEmpty {
-                Spacer()
-                Text(vm.query.isEmpty ? "暂无记录\n复制点什么吧" : "没有匹配的结果")
-                    .multilineTextAlignment(.center)
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .padding()
-                Spacer()
+                HStack {
+                    Spacer()
+                    Text(vm.query.isEmpty ? "暂无记录,复制点什么吧" : "没有匹配的结果")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, minHeight: 64)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        LazyHStack(spacing: Self.cardSpacing) {
                             ForEach(vm.items) { item in
-                                HistoryRow(
+                                ClipCard(
                                     item: item,
                                     isSelected: item.id == vm.selectedID,
                                     timeText: Self.timeFormatter.localizedString(
@@ -39,13 +45,12 @@ struct HistoryPanelView: View {
                                     thumbURL: vm.store.thumbURL(for: item)
                                 )
                                 .id(item.id)
-                                .contentShape(Rectangle())
-                                .onTapGesture(count: 2) {
-                                    vm.onPasteItem?(item)
-                                }
-                                .onTapGesture {
-                                    vm.select(item)
-                                }
+                                .overlay(
+                                    RowClickHandler(
+                                        onSelect: { vm.select(item) },
+                                        onPaste: { vm.onPasteItem?(item) }
+                                    )
+                                )
                                 .contextMenu {
                                     Button {
                                         vm.onPasteItem?(item)
@@ -68,7 +73,7 @@ struct HistoryPanelView: View {
                                 }
                             }
                         }
-                        .padding(.vertical, 4)
+                        .padding(8)
                     }
                     .onChange(of: vm.selectedID) { newID in
                         if let newID {
@@ -83,76 +88,94 @@ struct HistoryPanelView: View {
             HStack {
                 Text("\(vm.items.count) 条记录")
                 Spacer()
-                Text("↑↓ 选择 · ↩ 粘贴 · Esc 关闭")
+                Text("←→ 选择 · ↩ 粘贴 · Esc 关闭")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .frame(minWidth: 400, minHeight: 320)
+        .frame(minWidth: 360, minHeight: 188)
     }
 }
 
-private struct HistoryRow: View {
+/// 单个历史条目卡片。
+private struct ClipCard: View {
     let item: ClipItem
     let isSelected: Bool
     let timeText: String
     let thumbURL: URL?
 
     var body: some View {
-        HStack(spacing: 10) {
-            icon
-                .frame(width: 30, height: 30)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.preview)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-
-                HStack(spacing: 6) {
-                    Text(item.kind.label)
-                    Text(timeText)
-                    if let app = item.sourceApp, !app.isEmpty {
-                        Text("来自 \(app)")
+        VStack(alignment: .leading, spacing: 4) {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .overlay(alignment: .topTrailing) {
+                    if item.pinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.orange)
+                            .padding(3)
                     }
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            }
 
-            Spacer(minLength: 4)
-
-            if item.pinned {
-                Image(systemName: "pin.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+            HStack(spacing: 4) {
+                Image(systemName: item.kind.systemImage)
+                    .font(.system(size: 9))
+                Text("\(item.kind.label) · \(timeText)")
+                    .lineLimit(1)
             }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(8)
+        .frame(width: HistoryPanelView.cardWidth, height: 104)
         .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.clear)
+            RoundedRectangle(cornerRadius: 10)
+                .fill(isSelected ? Color.accentColor.opacity(0.20) : Color(nsColor: .quaternaryLabelColor).opacity(0.35))
         )
-        .padding(.horizontal, 4)
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 1.5)
+        )
     }
 
     @ViewBuilder
-    private var icon: some View {
-        if item.kind == .image, let thumbURL, let nsImage = NSImage(contentsOf: thumbURL) {
-            Image(nsImage: nsImage)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-        } else {
-            Image(systemName: item.kind.systemImage)
-                .font(.title3)
-                .foregroundStyle(.secondary)
+    private var content: some View {
+        switch item.kind {
+        case .image:
+            HStack {
+                Spacer()
+                if let thumbURL, let nsImage = NSImage(contentsOf: thumbURL) {
+                    Image(nsImage: nsImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxHeight: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                } else {
+                    Image(systemName: "photo")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.top, 6)
+        case .text, .url:
+            Text(item.preview)
+                .font(.system(size: 11))
+                .lineLimit(4)
+                .truncationMode(.tail)
+        case .files:
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: "doc.on.doc")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                Text(item.preview)
+                    .font(.system(size: 11))
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+            }
         }
     }
 }
