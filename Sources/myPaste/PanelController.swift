@@ -1,0 +1,139 @@
+import AppKit
+import SwiftUI
+import myPasteCore
+
+/// 历史面板(NSPanel + SwiftUI 内容)的显示/隐藏与粘贴流程。
+@MainActor
+final class PanelController: NSObject {
+
+    let panel: NSPanel
+    let viewModel: PanelViewModel
+
+    private let store: HistoryStore
+    private let monitor: ClipboardMonitor
+    private var lastForeignApp: NSRunningApplication?
+    private var appObserver: NSObjectProtocol?
+
+    init(store: HistoryStore, monitor: ClipboardMonitor, settings: SettingsStore) {
+        self.store = store
+        self.monitor = monitor
+
+        viewModel = PanelViewModel(store: store)
+
+        panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 580),
+            styleMask: [.titled, .resizable, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = true
+        panel.isMovableByWindowBackground = true
+        panel.contentMinSize = NSSize(width: 400, height: 320)
+        panel.standardWindowButton(.closeButton)?.isHidden = true
+        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        panel.standardWindowButton(.zoomButton)?.isHidden = true
+        panel.contentView = NSHostingView(rootView: HistoryPanelView(vm: viewModel))
+
+        super.init()
+
+        viewModel.onPasteItem = { [weak self] item in
+            self?.paste(item)
+        }
+        viewModel.onHide = { [weak self] in
+            self?.hide()
+        }
+
+        // 记录最近使用的外部 App,作为粘贴目标
+        appObserver = NotificationCenter.default.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: NSWorkspace.shared,
+            queue: .main
+        ) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            if app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+                self?.lastForeignApp = app
+            }
+        }
+    }
+
+    deinit {
+        if let appObserver {
+            NotificationCenter.default.removeObserver(appObserver)
+        }
+    }
+
+    // MARK: - 显示 / 隐藏
+
+    func toggle() {
+        panel.isVisible ? hide() : show()
+    }
+
+    func show() {
+        guard !panel.isVisible else { return }
+        positionPanel()
+        viewModel.prepare()
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if let field = viewModel.field {
+            panel.makeFirstResponder(field)
+        }
+    }
+
+    func hide() {
+        panel.orderOut(nil)
+    }
+
+    private func positionPanel() {
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let visible = screen.visibleFrame
+        let size = panel.frame.size
+        let x = visible.midX - size.width / 2
+        let y = visible.maxY - size.height - 12
+        panel.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    // MARK: - 粘贴流程
+
+    func paste(_ item: ClipItem) {
+        guard let id = item.id else { return }
+        store.bump(id)
+        Paster.write(item, store: store)
+        monitor.noteSelfWrite()
+
+        let target = lastForeignApp
+        panel.orderOut(nil)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            if let target, !target.isTerminated {
+                if #available(macOS 14.0, *) {
+                    target.activate()
+                } else {
+                    target.activate(options: [.activateIgnoringOtherApps])
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                if Paster.isAccessibilityTrusted {
+                    Paster.sendCommandV()
+                } else {
+                    self.showAccessibilityAlert()
+                }
+            }
+        }
+    }
+
+    private func showAccessibilityAlert() {
+        let alert = NSAlert()
+        alert.messageText = "需要辅助功能权限才能自动粘贴"
+        alert.informativeText = "内容已复制到剪贴板,可手动按 ⌘V 粘贴。\n如需自动粘贴,请到 系统设置 → 隐私与安全性 → 辅助功能 中勾选 myPaste。"
+        alert.addButton(withTitle: "打开系统设置")
+        alert.addButton(withTitle: "稍后")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            Paster.openAccessibilitySettings()
+        }
+    }
+}
