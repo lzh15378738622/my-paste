@@ -125,30 +125,28 @@ struct HistoryPanelView: View {
                 onPaste: { vm.onPasteItem?(item) }
             )
         )
-        // 右下角操作区:hover 显示 置顶+删除;置顶项有持久标识
+        // 右下角操作区:hover 显示纯图标 置顶+删除;置顶项有持久标识
         .overlay(alignment: .bottomTrailing) {
             if isHovered {
                 HStack(spacing: 0) {
                     CardPinButton(pinned: item.pinned) {
                         vm.togglePin(item)
                     }
-                    .frame(width: 24, height: 22)
+                    .frame(width: 22, height: 22)
                     CardDeleteButton {
                         vm.delete(item)
                     }
-                    .frame(width: 24, height: 22)
+                    .frame(width: 22, height: 22)
                 }
-                .background(Capsule().fill(Color.black.opacity(0.50)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                .padding(.trailing, 6)
-                .padding(.bottom, 6)
+                .padding(.trailing, 7)
+                .padding(.bottom, 7)
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
             } else if item.pinned {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(Color.pasteTheme)
-                    .padding(.trailing, 8)
-                    .padding(.bottom, 8)
+                    .padding(.trailing, 9)
+                    .padding(.bottom, 9)
             }
         }
         .onHover { hover in
