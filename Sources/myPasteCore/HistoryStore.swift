@@ -45,6 +45,15 @@ public final class HistoryStore {
         CREATE INDEX IF NOT EXISTS idx_items_created ON items(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_items_hash ON items(content_hash);
         """)
+        // 增量迁移:旧库补 source_bundle_id 列
+        let cols = try db.prepare("PRAGMA table_info(items)")
+        var hasBundle = false
+        while try cols.step() {
+            if cols.text(1) == "source_bundle_id" { hasBundle = true }
+        }
+        if !hasBundle {
+            try db.execute("ALTER TABLE items ADD COLUMN source_bundle_id TEXT")
+        }
     }
 
     // MARK: - Hash
@@ -70,14 +79,15 @@ public final class HistoryStore {
     // MARK: - 插入(带去重:相同内容顶到最前)
 
     @discardableResult
-    public func insertText(_ text: String, sourceApp: String? = nil) -> Int64? {
+    public func insertText(_ text: String, sourceApp: String? = nil, sourceBundleID: String? = nil) -> Int64? {
         let kind: ClipKind = Self.isProbablyURL(text) ? .url : .text
         return upsert(kind: kind, text: text, attachmentPath: nil, filePaths: nil,
-                      hash: Self.hash(of: text), sourceApp: sourceApp)?.id
+                      hash: Self.hash(of: text), sourceApp: sourceApp,
+                      sourceBundleID: sourceBundleID)?.id
     }
 
     @discardableResult
-    public func insertImage(pngData: Data, sourceApp: String? = nil) -> Int64? {
+    public func insertImage(pngData: Data, sourceApp: String? = nil, sourceBundleID: String? = nil) -> Int64? {
         let name = UUID().uuidString + ".png"
         let fileURL = attachmentsURL.appendingPathComponent(name)
         do {
@@ -91,7 +101,8 @@ public final class HistoryStore {
                             attachmentPath: "attachments/\(name)",
                             filePaths: nil,
                             hash: Self.hash(of: pngData),
-                            sourceApp: sourceApp)
+                            sourceApp: sourceApp,
+                            sourceBundleID: sourceBundleID)
         if let result, !result.isNew {
             // 已有相同图片,清掉刚写的冗余文件
             try? FileManager.default.removeItem(at: fileURL)
@@ -101,18 +112,19 @@ public final class HistoryStore {
     }
 
     @discardableResult
-    public func insertFiles(_ paths: [String], sourceApp: String? = nil) -> Int64? {
+    public func insertFiles(_ paths: [String], sourceApp: String? = nil, sourceBundleID: String? = nil) -> Int64? {
         guard !paths.isEmpty else { return nil }
         let preview = paths.joined(separator: "\n")
         let jsonData = (try? JSONEncoder().encode(paths)) ?? Data("[]".utf8)
         guard let json = String(data: jsonData, encoding: .utf8) else { return nil }
         return upsert(kind: .files, text: preview, attachmentPath: nil,
                       filePaths: json, hash: Self.hash(of: preview),
-                      sourceApp: sourceApp)?.id
+                      sourceApp: sourceApp, sourceBundleID: sourceBundleID)?.id
     }
 
     private func upsert(kind: ClipKind, text: String?, attachmentPath: String?,
-                        filePaths: String?, hash: String, sourceApp: String?)
+                        filePaths: String?, hash: String, sourceApp: String?,
+                        sourceBundleID: String?)
         -> (id: Int64, isNew: Bool)? {
         do {
             if let existing = try selectID(byHash: hash) {
@@ -121,8 +133,8 @@ public final class HistoryStore {
                 return (existing, false)
             }
             let stmt = try db.prepare("""
-            INSERT INTO items (kind, text, attachment_path, file_paths, pinned, content_hash, source_app, created_at)
-            VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+            INSERT INTO items (kind, text, attachment_path, file_paths, pinned, content_hash, source_app, source_bundle_id, created_at)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)
             """)
             stmt.bind(1, text: kind.rawValue)
             stmt.bind(2, text: text)
@@ -130,7 +142,8 @@ public final class HistoryStore {
             stmt.bind(4, text: filePaths)
             stmt.bind(5, text: hash)
             stmt.bind(6, text: sourceApp)
-            stmt.bind(7, double: Date().timeIntervalSince1970)
+            stmt.bind(7, text: sourceBundleID)
+            stmt.bind(8, double: Date().timeIntervalSince1970)
             try stmt.step()
             let id = db.lastInsertRowID
             notifyChange()
@@ -202,6 +215,7 @@ public final class HistoryStore {
             pinned: stmt.int64(5) != 0,
             contentHash: stmt.text(6) ?? "",
             sourceApp: stmt.text(7),
+            sourceBundleID: stmt.text(9),
             createdAt: Date(timeIntervalSince1970: stmt.double(8))
         )
     }

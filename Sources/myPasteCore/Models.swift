@@ -39,6 +39,8 @@ public struct ClipItem: Identifiable, Hashable, Codable {
     public var pinned: Bool
     public let contentHash: String
     public let sourceApp: String?
+    /// 来源 App 的 bundle identifier(用于取图标)
+    public let sourceBundleID: String?
     public let createdAt: Date
 
     public init(
@@ -50,6 +52,7 @@ public struct ClipItem: Identifiable, Hashable, Codable {
         pinned: Bool = false,
         contentHash: String = "",
         sourceApp: String? = nil,
+        sourceBundleID: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -60,6 +63,7 @@ public struct ClipItem: Identifiable, Hashable, Codable {
         self.pinned = pinned
         self.contentHash = contentHash
         self.sourceApp = sourceApp
+        self.sourceBundleID = sourceBundleID
         self.createdAt = createdAt
     }
 

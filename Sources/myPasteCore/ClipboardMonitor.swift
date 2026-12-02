@@ -52,12 +52,19 @@ public final class ClipboardMonitor {
             return
         }
 
-        let sourceApp = NSWorkspace.shared.frontmostApplication?.localizedName
+        // 来源 App:取当前前台应用;myPaste 自己(如面板内复制)不算来源
+        let front = NSWorkspace.shared.frontmostApplication
+        var sourceApp: String?
+        var sourceBundleID: String?
+        if let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            sourceApp = front.localizedName
+            sourceBundleID = front.bundleIdentifier
+        }
 
         // 1. 图片
         if types.contains(.png) || types.contains(.tiff) {
             if let data = imagePNGData() {
-                store.insertImage(pngData: data, sourceApp: sourceApp)
+                store.insertImage(pngData: data, sourceApp: sourceApp, sourceBundleID: sourceBundleID)
                 store.applyLimit(settings.historyLimit)
                 return
             }
@@ -66,7 +73,7 @@ public final class ClipboardMonitor {
         // 2. 文件路径
         if types.contains(.fileURL) {
             if let urls = readFileURLs(), !urls.isEmpty {
-                store.insertFiles(urls.map(\.path), sourceApp: sourceApp)
+                store.insertFiles(urls.map(\.path), sourceApp: sourceApp, sourceBundleID: sourceBundleID)
                 store.applyLimit(settings.historyLimit)
                 return
             }
@@ -76,7 +83,7 @@ public final class ClipboardMonitor {
         if let str = pasteboard.string(forType: .string) {
             let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                store.insertText(str, sourceApp: sourceApp)
+                store.insertText(str, sourceApp: sourceApp, sourceBundleID: sourceBundleID)
                 store.applyLimit(settings.historyLimit)
             }
         }

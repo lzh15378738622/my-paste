@@ -66,6 +66,18 @@ runTest("插入与查询文本") {
     try expect(items.first?.kind == .text)
 }
 
+runTest("来源 App 与 bundle id 存取往返") {
+    let (store, dir) = try makeTempStore(); tempDirs.append(dir)
+    let id = store.insertText("from safari", sourceApp: "Safari", sourceBundleID: "com.apple.Safari")!
+    let item = store.item(id: id)!
+    try expect(item.sourceApp == "Safari", "sourceApp")
+    try expect(item.sourceBundleID == "com.apple.Safari", "sourceBundleID")
+    // 不传来源时为 nil(旧记录兼容:显示为"—")
+    let id2 = store.insertText("no source")!
+    try expect(store.item(id: id2)?.sourceApp == nil, "旧记录 sourceApp 应为 nil")
+    try expect(store.item(id: id2)?.sourceBundleID == nil, "旧记录 sourceBundleID 应为 nil")
+}
+
 runTest("URL 识别") {
     let (store, dir) = try makeTempStore(); tempDirs.append(dir)
     store.insertText("https://apple.com/x?a=1")

@@ -21,7 +21,7 @@ final class PanelController: NSObject {
         viewModel = PanelViewModel(store: store)
 
         panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 208),
+            contentRect: NSRect(x: 0, y: 0, width: 1440, height: 380),
             styleMask: [.titled, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -95,21 +95,16 @@ final class PanelController: NSObject {
         panel.orderOut(nil)
     }
 
-    /// Paste 式底部条带:屏幕底部居中,宽度随条目数自适应(有上限)。
+    /// Paste 式底部条带:占满屏幕整宽、左边贴边;高度约屏幕 35%(360~400pt)。
     private func positionPanel() {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
 
-        let card = HistoryPanelView.cardWidth + HistoryPanelView.cardSpacing
-        let count = CGFloat(viewModel.items.count)
-        var width = count * card + HistoryPanelView.cardSpacing + 2 * 8
-        if viewModel.items.isEmpty { width = 360 }
-        width = max(360, min(width, visible.width * 0.9))
-
-        let height = panel.frame.height
-        let x = visible.midX - width / 2
-        let y = visible.minY + 14
-        panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+        let height = CGFloat(min(400, max(360, Int(visible.height * 0.35))))
+        panel.setFrame(
+            NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: height),
+            display: true
+        )
     }
 
     // MARK: - 粘贴流程

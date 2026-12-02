@@ -5,14 +5,8 @@ import myPasteCore
 struct HistoryPanelView: View {
     @ObservedObject var vm: PanelViewModel
 
-    static let cardWidth: CGFloat = 132
+    static let cardWidth: CGFloat = 150
     static let cardSpacing: CGFloat = 8
-
-    private static let timeFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .abbreviated
-        return f
-    }()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,7 +24,7 @@ struct HistoryPanelView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
-                .frame(maxWidth: .infinity, minHeight: 64)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: true) {
@@ -39,9 +33,7 @@ struct HistoryPanelView: View {
                                 ClipCard(
                                     item: item,
                                     isSelected: item.id == vm.selectedID,
-                                    timeText: Self.timeFormatter.localizedString(
-                                        for: item.createdAt, relativeTo: Date()
-                                    ),
+                                    timeText: Self.relativeTime(item.createdAt),
                                     thumbURL: vm.store.thumbURL(for: item)
                                 )
                                 .id(item.id)
@@ -96,11 +88,32 @@ struct HistoryPanelView: View {
             .padding(.vertical, 6)
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .frame(minWidth: 360, minHeight: 188)
     }
+
+    /// 相对时间:刚刚 / N分钟前 / N小时前 / 昨天 HH:mm / M月d日 HH:mm
+    static func relativeTime(_ date: Date, now: Date = Date()) -> String {
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "刚刚" }
+        if seconds < 3600 { return "\(Int(seconds / 60))分钟前" }
+        if seconds < 86_400 { return "\(Int(seconds / 3600))小时前" }
+        if seconds < 172_800 { return timeHM.string(from: date) }
+        return dateMDHM.string(from: date)
+    }
+
+    private static let timeHM: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "昨天 HH:mm"
+        return f
+    }()
+
+    private static let dateMDHM: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "M月d日 HH:mm"
+        return f
+    }()
 }
 
-/// 单个历史条目卡片。
+/// 单个历史条目卡片:顶部来源 App + 时间,中部内容,底部类型。
 private struct ClipCard: View {
     let item: ClipItem
     let isSelected: Bool
@@ -108,7 +121,27 @@ private struct ClipCard: View {
     let thumbURL: URL?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
+            // 顶部:来源 App 图标 + 名称 + 时间
+            HStack(spacing: 4) {
+                if let icon = Self.appIcon(for: item.sourceBundleID) {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 14, height: 14)
+                }
+                Text(item.sourceApp.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 2)
+                Text(timeText)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .font(.system(size: 10))
+            .foregroundStyle(.secondary)
+            .help(item.sourceApp ?? "")
+
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .overlay(alignment: .topTrailing) {
@@ -123,14 +156,15 @@ private struct ClipCard: View {
             HStack(spacing: 4) {
                 Image(systemName: item.kind.systemImage)
                     .font(.system(size: 9))
-                Text("\(item.kind.label) · \(timeText)")
+                Text(item.kind.label)
                     .lineLimit(1)
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
         }
         .padding(8)
-        .frame(width: HistoryPanelView.cardWidth, height: 104)
+        .frame(width: HistoryPanelView.cardWidth)
+        .frame(maxHeight: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 10)
                 .fill(isSelected ? Color.accentColor.opacity(0.20) : Color(nsColor: .quaternaryLabelColor).opacity(0.35))
@@ -151,7 +185,7 @@ private struct ClipCard: View {
                     Image(nsImage: nsImage)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(maxHeight: 52)
+                        .frame(maxHeight: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                 } else {
                     Image(systemName: "photo")
@@ -160,11 +194,11 @@ private struct ClipCard: View {
                 }
                 Spacer()
             }
-            .padding(.top, 6)
+            .padding(.vertical, 4)
         case .text, .url:
             Text(item.preview)
                 .font(.system(size: 11))
-                .lineLimit(4)
+                .lineLimit(8)
                 .truncationMode(.tail)
         case .files:
             VStack(alignment: .leading, spacing: 4) {
@@ -173,9 +207,26 @@ private struct ClipCard: View {
                     .foregroundStyle(.secondary)
                 Text(item.preview)
                     .font(.system(size: 11))
-                    .lineLimit(3)
+                    .lineLimit(6)
                     .truncationMode(.middle)
             }
         }
+    }
+
+    /// 按 bundle id 取 App 图标(带缓存)。
+    private static let iconCache = NSCache<NSString, NSImage>()
+
+    static func appIcon(for bundleID: String?) -> NSImage? {
+        guard let bundleID, !bundleID.isEmpty else { return nil }
+        if let cached = iconCache.object(forKey: bundleID as NSString) {
+            return cached
+        }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID),
+              let icon = NSWorkspace.shared.icon(forFile: url.path) as NSImage? else {
+            return nil
+        }
+        icon.size = NSSize(width: 28, height: 28)
+        iconCache.setObject(icon, forKey: bundleID as NSString)
+        return icon
     }
 }
