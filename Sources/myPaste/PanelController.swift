@@ -2,11 +2,38 @@ import AppKit
 import SwiftUI
 import myPasteCore
 
+/// 面板专用 NSPanel:borderless + 可成为 key + 定位审计日志。
+final class ClipPanel: NSPanel {
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    private static let logEnabled = true
+
+    private func audit(_ what: String, _ rect: NSRect) {
+        guard Self.logEnabled else { return }
+        let stack = Thread.callStackSymbols.dropFirst(2).prefix(3)
+            .map { ($0 as NSString).lastPathComponent }
+            .joined(separator: " <- ")
+        NSLog("myPaste panel-audit \(what) rect=\(Int(rect.origin.x)),\(Int(rect.origin.y)),\(Int(rect.width)),\(Int(rect.height)) from=\(stack)")
+    }
+
+    override func setFrameOrigin(_ origin: NSPoint) {
+        audit("setFrameOrigin", NSRect(origin: origin, size: frame.size))
+        super.setFrameOrigin(origin)
+    }
+
+    override func setFrame(_ windowFrame: NSRect, display flag: Bool) {
+        audit("setFrame", windowFrame)
+        super.setFrame(windowFrame, display: flag)
+    }
+}
+
 /// 历史面板(NSPanel + SwiftUI 内容)的显示/隐藏与粘贴流程。
 @MainActor
 final class PanelController: NSObject {
 
-    let panel: NSPanel
+    let panel: ClipPanel
     let viewModel: PanelViewModel
 
     private let store: HistoryStore
@@ -21,21 +48,17 @@ final class PanelController: NSObject {
 
         viewModel = PanelViewModel(store: store)
 
-        panel = NSPanel(
+        panel = ClipPanel(
             contentRect: NSRect(x: 0, y: 0, width: 1440, height: 380),
-            styleMask: [.titled, .nonactivatingPanel],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        panel.hasShadow = true
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = true
         panel.isMovableByWindowBackground = true
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
         panel.contentView = NSHostingView(rootView: HistoryPanelView(vm: viewModel))
 
         super.init()
@@ -99,6 +122,7 @@ final class PanelController: NSObject {
         viewModel.prepare()
         positionPanel()
         panel.makeKeyAndOrderFront(nil)
+        positionPanel() // orderFront 后再校准一次,防御性压掉任何重定位
         NSApp.activate(ignoringOtherApps: true)
         if let field = viewModel.field {
             panel.makeFirstResponder(field)
