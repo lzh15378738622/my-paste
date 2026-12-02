@@ -1,6 +1,8 @@
-# myPaste
+# myPaste(显示名:Paste)
 
 自用本地剪贴板历史工具(macOS 菜单栏常驻),Paste(pasteapp.io)的免费本地替代。参考了 Maccy 的思路,代码全部手写。
+
+**用户可见的 App 名为「Paste」**(CFBundleDisplayName);项目/仓库/target/bundle id 保持 myPaste / com.lzhmini.mypaste 不变——改 bundle id 会导致辅助功能授权与已存数据失效,不值得。注意:/Applications 里若还装着破解版 Paste 会与本品撞名,先卸载它。
 
 **特点:免费、无订阅、无账号、零网络请求,数据全部留在本机。**
 
@@ -96,6 +98,7 @@ Sources/myPasteTestRunner/  自包含测试运行器(见下)
 Tests/myPasteTests/         Swift Testing 版测试(装完整工具链后 swift test 可跑)
 scripts/build-app.sh        构建脚本
 scripts/ensure-signing-cert.sh  固定签名证书(专用钥匙串)自动创建/解锁
+scripts/make-icon.swift    App 图标生成(squircle 蓝色渐变 + 剪贴板堆叠,产出 Resources/AppIcon.icns)
 ```
 
 ## 关于测试的说明

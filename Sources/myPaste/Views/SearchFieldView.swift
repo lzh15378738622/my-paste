@@ -9,9 +9,19 @@ struct SearchFieldView: NSViewRepresentable {
     func makeNSView(context: Context) -> PanelSearchField {
         let field = PanelSearchField()
         field.placeholderString = "搜索历史…"
-        field.bezelStyle = .roundedBezel
-        field.font = NSFont.systemFont(ofSize: 14)
-        field.drawsBackground = true
+        // 无边框透明:胶囊外壳由 SwiftUI 绘制
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = NSFont.systemFont(ofSize: 13)
+        field.textColor = NSColor.labelColor
+        field.placeholderAttributedString = NSAttributedString(
+            string: "搜索历史…",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 13),
+                .foregroundColor: NSColor.placeholderTextColor,
+            ]
+        )
         field.delegate = context.coordinator
         field.onArrowUp = { [weak vm] in vm?.move(-1) }
         field.onArrowDown = { [weak vm] in vm?.move(1) }
@@ -41,6 +51,14 @@ struct SearchFieldView: NSViewRepresentable {
         func controlTextDidChange(_ obj: Notification) {
             guard let field = obj.object as? NSTextField else { return }
             vm?.query = field.stringValue
+        }
+
+        func controlTextDidBeginEditing(_ obj: Notification) {
+            vm?.searchFocused = true
+        }
+
+        func controlTextDidEndEditing(_ obj: Notification) {
+            vm?.searchFocused = false
         }
 
         /// 关键:NSTextField 的键盘事件实际由窗口共享的 field editor(NSTextView)处理,

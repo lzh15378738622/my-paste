@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
 BIN=".build/$CONFIG/myPaste"
-APP="build/myPaste.app"
+APP="build/Paste.app"
 
 echo "==> swift build -c $CONFIG"
 swift build -c "$CONFIG"
@@ -17,19 +17,28 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/myPaste"
 
+# 图标(由 scripts/make-icon.swift 生成;缺失时重新生成)
+if [ ! -f "Resources/AppIcon.icns" ]; then
+    echo "==> 图标缺失,重新生成"
+    swift scripts/make-icon.swift
+fi
+cp "Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>myPaste</string>
+    <string>Paste</string>
     <key>CFBundleDisplayName</key>
-    <string>myPaste</string>
+    <string>Paste</string>
     <key>CFBundleExecutable</key>
     <string>myPaste</string>
     <key>CFBundleIdentifier</key>
     <string>com.lzhmini.mypaste</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

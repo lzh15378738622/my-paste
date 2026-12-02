@@ -72,7 +72,7 @@ struct SettingsView: View {
                 Button("打开系统设置") {
                     Paster.openAccessibilitySettings()
                 }
-                Text("路径:系统设置 → 隐私与安全性 → 辅助功能 → 勾选 myPaste(首次授权后需重新打开 myPaste)。未授权时仍可正常记录历史,选中条目后内容会复制到剪贴板,手动 ⌘V 即可。")
+                Text("路径:系统设置 → 隐私与安全性 → 辅助功能 → 勾选 Paste(首次授权后需重新打开 Paste)。未授权时仍可正常记录历史,选中条目后内容会复制到剪贴板,手动 ⌘V 即可。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

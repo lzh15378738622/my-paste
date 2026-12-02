@@ -210,7 +210,7 @@ final class PanelController: NSObject {
     private func showAccessibilityAlert() {
         let alert = NSAlert()
         alert.messageText = "需要辅助功能权限才能自动粘贴"
-        alert.informativeText = "内容已复制到剪贴板,可手动按 ⌘V 粘贴。\n如需自动粘贴,请到 系统设置 → 隐私与安全性 → 辅助功能 中勾选 myPaste。"
+        alert.informativeText = "内容已复制到剪贴板,可手动按 ⌘V 粘贴。\n如需自动粘贴,请到 系统设置 → 隐私与安全性 → 辅助功能 中勾选 Paste。"
         alert.addButton(withTitle: "打开系统设置")
         alert.addButton(withTitle: "稍后")
         NSApp.activate(ignoringOtherApps: true)

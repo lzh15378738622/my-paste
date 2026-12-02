@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store = try HistoryStore()
         } catch {
             let alert = NSAlert()
-            alert.messageText = "myPaste 无法初始化本地数据存储"
+            alert.messageText = "Paste 无法初始化本地数据存储"
             alert.informativeText = error.localizedDescription
             alert.runModal()
             NSApp.terminate(nil)
@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出 myPaste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出 Paste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.target = NSApp
         menu.addItem(quitItem)
 
@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindowController == nil {
             let viewController = NSHostingController(rootView: SettingsView())
             let window = NSWindow(contentViewController: viewController)
-            window.title = "myPaste 设置"
+            window.title = "Paste 设置"
             window.styleMask.insert(.closable)
             window.setContentSize(NSSize(width: 540, height: 560))
             window.isReleasedWhenClosed = false

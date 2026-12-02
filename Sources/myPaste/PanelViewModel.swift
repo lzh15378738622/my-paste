@@ -10,6 +10,8 @@ final class PanelViewModel: ObservableObject {
     }
     @Published private(set) var items: [ClipItem] = []
     @Published var selectedID: ClipItem.ID?
+    /// 搜索框焦点状态(驱动胶囊描边)
+    @Published var searchFocused = false
 
     /// 搜索输入框(用于成为 first responder)
     weak var field: NSTextField?
