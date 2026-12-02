@@ -4,15 +4,37 @@ import myPasteCore
 /// Paste 风格历史面板:上方搜索框,下方横向条带(左右滚动,卡片式条目)。
 struct HistoryPanelView: View {
     @ObservedObject var vm: PanelViewModel
+    @State private var showClearConfirm = false
+    @State private var hoverID: ClipItem.ID?
 
     static let cardWidth: CGFloat = 150
     static let cardSpacing: CGFloat = 8
 
     var body: some View {
         VStack(spacing: 0) {
-            SearchFieldView(vm: vm)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+            HStack(spacing: 8) {
+                SearchFieldView(vm: vm)
+                Button {
+                    showClearConfirm = true
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .help("清空历史(保留置顶项)")
+                .confirmationDialog(
+                    "清空所有未置顶的历史记录?",
+                    isPresented: $showClearConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("清空(保留置顶)", role: .destructive) {
+                        vm.clearUnpinned()
+                    }
+                    Button("取消", role: .cancel) {}
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
 
             Divider()
 
@@ -43,6 +65,25 @@ struct HistoryPanelView: View {
                                         onPaste: { vm.onPasteItem?(item) }
                                     )
                                 )
+                                .overlay(alignment: .topTrailing) {
+                                    // hover 出现的单卡删除按钮(representable,确保可点击)
+                                    if hoverID == item.id {
+                                        CardDeleteButton {
+                                            vm.delete(item)
+                                        }
+                                        .frame(width: 18, height: 18)
+                                        .padding(4)
+                                    }
+                                }
+                                .onHover { hover in
+                                    withAnimation(.easeInOut(duration: 0.1)) {
+                                        if hover {
+                                            hoverID = item.id
+                                        } else if hoverID == item.id {
+                                            hoverID = nil
+                                        }
+                                    }
+                                }
                                 .contextMenu {
                                     Button {
                                         vm.onPasteItem?(item)
@@ -80,7 +121,7 @@ struct HistoryPanelView: View {
             HStack {
                 Text("\(vm.items.count) 条记录")
                 Spacer()
-                Text("←→ 选择 · ↩ 粘贴 · Esc 关闭")
+                Text("←→ 选择 · ↩ 粘贴 · ⌫ 删除 · Esc 关闭")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -88,6 +129,7 @@ struct HistoryPanelView: View {
             .padding(.vertical, 6)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onDisappear { hoverID = nil }
     }
 
     /// 相对时间:刚刚 / N分钟前 / N小时前 / 昨天 HH:mm / M月d日 HH:mm
@@ -144,8 +186,9 @@ private struct ClipCard: View {
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .overlay(alignment: .topTrailing) {
+                .overlay(alignment: .topLeading) {
                     if item.pinned {
+                        // 置顶角标放左上,给右上角的 hover 删除按钮让位
                         Image(systemName: "pin.fill")
                             .font(.system(size: 9))
                             .foregroundStyle(.orange)

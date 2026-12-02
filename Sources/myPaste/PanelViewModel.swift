@@ -79,4 +79,16 @@ final class PanelViewModel: ObservableObject {
         guard let id = item.id else { return }
         store.delete(id)
     }
+
+    /// ⌫ 删除当前选中的卡片
+    func deleteSelected() {
+        guard let sel = selectedID,
+              let item = items.first(where: { $0.id == sel }) else { return }
+        delete(item)
+    }
+
+    /// 清空未置顶历史(清空按钮;置顶项保留)
+    func clearUnpinned() {
+        store.deleteAll(keepPinned: true)
+    }
 }

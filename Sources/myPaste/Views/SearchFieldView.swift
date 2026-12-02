@@ -67,6 +67,13 @@ struct SearchFieldView: NSViewRepresentable {
             case #selector(NSResponder.insertNewline(_:)):
                 vm?.pasteSelected()
                 return true
+            case #selector(NSResponder.deleteBackward(_:)):
+                // 搜索词为空时 ⌫ 删除选中的卡片;有文字时正常退格
+                if vm?.query.isEmpty == true {
+                    vm?.deleteSelected()
+                    return true
+                }
+                return false
             case #selector(NSResponder.cancelOperation(_:)), Selector("cancel:"):
                 vm?.onHide?()
                 return true

@@ -110,6 +110,16 @@ runTest("删除条目时一并删除附件文件") {
     try expect(!FileManager.default.fileExists(atPath: fileURL.path))
 }
 
+runTest("删除条目时一并删除缩略图") {
+    let (store, dir) = try makeTempStore(); tempDirs.append(dir)
+    let id = store.insertImage(pngData: makePNG())!
+    let item = store.item(id: id)!
+    let thumbURL = store.thumbURL(for: item)!
+    try expect(FileManager.default.fileExists(atPath: thumbURL.path), "缩略图应已生成")
+    store.delete(id)
+    try expect(!FileManager.default.fileExists(atPath: thumbURL.path), "删除后缩略图应一并清理")
+}
+
 runTest("搜索大小写不敏感") {
     let (store, dir) = try makeTempStore(); tempDirs.append(dir)
     store.insertText("Hello World")

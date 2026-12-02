@@ -13,6 +13,7 @@ final class PanelController: NSObject {
     private let monitor: ClipboardMonitor
     private var lastForeignApp: NSRunningApplication?
     private var appObserver: NSObjectProtocol?
+    private var resignObserver: NSObjectProtocol?
 
     init(store: HistoryStore, monitor: ClipboardMonitor, settings: SettingsStore) {
         self.store = store
@@ -46,6 +47,16 @@ final class PanelController: NSObject {
             self?.hide()
         }
 
+        // App 失活时强制收起面板(兜底 hidesOnDeactivate):
+        // 面板在激活失败/焦点被抢时会残留为"可见但无键鼠响应"的僵尸态。
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.hide()
+        }
+
         // 记录最近使用的外部 App,作为粘贴目标。
         // 注意:workspace 通知必须监听 NSWorkspace.shared.notificationCenter,
         // 注册在默认 NotificationCenter 上永远收不到(此前粘贴目标因此一直是 nil)。
@@ -65,6 +76,9 @@ final class PanelController: NSObject {
     deinit {
         if let appObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(appObserver)
+        }
+        if let resignObserver {
+            NotificationCenter.default.removeObserver(resignObserver)
         }
     }
 
@@ -95,14 +109,20 @@ final class PanelController: NSObject {
         panel.orderOut(nil)
     }
 
-    /// Paste 式底部条带:占满屏幕整宽、左边贴边;高度约屏幕 35%(360~400pt)。
+    /// Paste 式底部条带:占满目标屏幕整宽、贴左贴底;高度约屏幕 35%(360~400pt)。
+    /// 目标屏 = 鼠标(键盘焦点)所在屏;必须用 screen.frame 而非 visibleFrame——
+    /// visibleFrame 含 Dock/菜单栏褶边(dock 竖排时 minX 内缩,会导致面板错位溢出)。
     private func positionPanel() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let visible = screen.visibleFrame
-
-        let height = CGFloat(min(400, max(360, Int(visible.height * 0.35))))
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        guard let screen else { return }
+        let frame = screen.frame
+        let height = CGFloat(min(400, max(360, Int(frame.height * 0.35))))
+        NSLog("myPaste positionPanel screen=\(frame) rect=(\(frame.origin.x), \(frame.origin.y), \(frame.width), \(height))")
         panel.setFrame(
-            NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: height),
+            NSRect(x: frame.origin.x, y: frame.origin.y, width: frame.width, height: height),
             display: true
         )
     }
