@@ -8,7 +8,7 @@ struct HistoryPanelView: View {
     @State private var showClearConfirm = false
     @State private var hoverID: ClipItem.ID?
 
-    static let cardWidth: CGFloat = 156
+    static let cardWidth: CGFloat = 220
     static let cardSpacing: CGFloat = 10
 
     var body: some View {
@@ -236,7 +236,8 @@ struct HistoryPanelView: View {
     }()
 }
 
-/// 单个历史条目卡片:顶部来源行,中部正文(居中留白),底部类型行。
+/// 单个历史条目卡片:统一 220pt 宽,顶部来源行、固定高正文区(3 行省略)、底部类型行。
+/// emoji/超短内容居中限尺寸;任何内容不允许硬截半字。
 /// 右下角操作区由父视图叠加(hover 按钮需要位于点击层 NSView 之上)。
 private struct ClipCard: View {
     let item: ClipItem
@@ -245,19 +246,22 @@ private struct ClipCard: View {
     let thumbURL: URL?
 
     static let radius: CGFloat = 14
+    static let bodyHeight: CGFloat = 74   // 3 行 × 13pt 行高 + 余量
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             sourceRow
 
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.vertical, 2)
+            contentArea
+                .frame(height: Self.bodyHeight)
+                .frame(maxWidth: .infinity)
 
             kindRow
+
+            Spacer(minLength: 0)
         }
         .padding(10)
-        .frame(width: HistoryPanelView.cardWidth)
+        .frame(width: HistoryPanelView.cardWidth, alignment: .leading)
         .frame(maxHeight: .infinity)
         .background(
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
@@ -272,6 +276,11 @@ private struct ClipCard: View {
     private var strokeColor: Color {
         if isSelected { return .pasteTheme }
         return Color.white.opacity(0.09)
+    }
+
+    /// emoji / 超短内容(≤3 字符)按大字居中展示,其余统一 3 行省略
+    private var isShortEmojiLike: Bool {
+        item.kind == .text && item.preview.count <= 3
     }
 
     private var sourceRow: some View {
@@ -310,7 +319,7 @@ private struct ClipCard: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private var contentArea: some View {
         switch item.kind {
         case .image:
             HStack {
@@ -319,7 +328,7 @@ private struct ClipCard: View {
                     Image(nsImage: nsImage)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(maxHeight: .infinity)
+                        .frame(maxHeight: Self.bodyHeight)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 } else {
                     Image(systemName: "photo")
@@ -328,22 +337,32 @@ private struct ClipCard: View {
                 }
                 Spacer()
             }
-            .padding(.vertical, 2)
         case .text, .url:
-            Text(item.preview)
-                .font(.system(size: 12))
-                .foregroundStyle(.primary)
-                .lineLimit(8)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if isShortEmojiLike {
+                // emoji / 超短内容:居中大字,限制 28pt,不撑爆卡片
+                Text(item.preview)
+                    .font(.system(size: 28))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // 长文本:统一 3 行 + 尾部省略号;fixedSize 让 Text 在给定宽度内自然换行
+                Text(item.preview)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.primary)
+                    .lineLimit(3)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
         case .files:
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Image(systemName: "doc.on.doc")
-                    .font(.title3)
+                    .font(.system(size: 15))
                     .foregroundStyle(.secondary)
                 Text(item.preview)
-                    .font(.system(size: 12))
-                    .lineLimit(6)
+                    .font(.system(size: 13))
+                    .lineLimit(2)
                     .truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
